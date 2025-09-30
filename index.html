@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Slithery Snake Snack Saga</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background-color: #1a1a2e;
+            color: #e6e6e6;
+        }
+        #game-container {
+            position: relative;
+            margin: 0 auto;
+            border: 4px solid #4cc9f0;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(76, 201, 240, 0.5);
+        }
+        #game-canvas {
+            background-color: #16213e;
+        }
+        .score-display {
+            background-color: rgba(0, 0, 0, 0.7);
+            border: 2px solid #f72585;
+            border-radius: 8px;
+        }
+        .btn {
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+        }
+        .game-over {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+    <div class="text-center mb-8">
+        <h1 class="text-4xl md:text-5xl font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-red-500">
+            Slithery Snake Snack Saga
+        </h1>
+        <p class="text-lg text-gray-300">Eat apples, grow longer, don't crash!</p>
+    </div>
+
+    <div class="relative mb-6">
+        <div id="game-container" class="overflow-hidden">
+            <canvas id="game-canvas" width="400" height="400"></canvas>
+        </div>
+        <div id="game-over" class="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-70 hidden">
+            <h2 class="text-4xl font-bold text-red-500 mb-4 game-over">GAME OVER!</h2>
+            <p class="text-2xl text-white mb-6">Your score: <span id="final-score" class="text-yellow-300">0</span></p>
+            <button id="restart-btn" class="btn px-6 py-3 bg-gradient-to-r from-green-400 to-blue-500 text-white font-bold rounded-full">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <div class="flex flex-col md:flex-row items-center justify-between w-full max-w-md">
+        <div class="score-display px-6 py-3 mb-4 md:mb-0">
+            <p class="text-xl">Score: <span id="score" class="text-yellow-300 font-bold">0</span></p>
+        </div>
+        <div class="flex space-x-4">
+            <button id="start-btn" class="btn px-6 py-3 bg-gradient-to-r from-green-400 to-blue-500 text-white font-bold rounded-full">
+                Start Game
+            </button>
+            <button id="pause-btn" class="btn px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-bold rounded-full">
+                Pause
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-8 text-center text-gray-400">
+        <p>Use arrow keys or swipe to control the snake</p>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('game-canvas');
+            const ctx = canvas.getContext('2d');
+            const scoreDisplay = document.getElementById('score');
+            const finalScoreDisplay = document.getElementById('final-score');
+            const gameOverScreen = document.getElementById('game-over');
+            const startBtn = document.getElementById('start-btn');
+            const pauseBtn = document.getElementById('pause-btn');
+            const restartBtn = document.getElementById('restart-btn');
+            // Game settings
+            const gridSize = 20;
+            const tileCount = canvas.width / gridSize;
+            let score = 0;
+            let gameRunning = false;
+            let gamePaused = false;
+            let gameLoop;
+            const gameSpeed = 150; // Reduced speed (higher number = slower)
+            // Snake
+            let snake = [
+                {x: 10, y: 10}
+            ];
+            let velocityX = 1; // Start moving right automatically
+            let velocityY = 0;
+            let tailLength = 1;
+            // Food
+            let foodX = 5;
+            let foodY = 5;
+            const appleImg = new Image();
+            appleImg.src = 'http://static.photos/food/40x40/123';
+// Game functions
+            function resetGame() {
+                snake = [{x: 10, y: 10}];
+                velocityX = 1; // Start moving right automatically
+                velocityY = 0;
+                tailLength = 1;
+                score = 0;
+                scoreDisplay.textContent = score;
+                placeFood();
+                gameOverScreen.classList.add('hidden');
+            }
+function placeFood() {
+                foodX = Math.floor(Math.random() * tileCount);
+                foodY = Math.floor(Math.random() * tileCount);
+                
+                // Make sure food doesn't spawn on snake
+                for (let i = 0; i < snake.length; i++) {
+                    if (foodX === snake[i].x && foodY === snake[i].y) {
+                        placeFood();
+                        return;
+                    }
+                }
+            }
+
+            function drawGame() {
+                // Clear canvas
+                ctx.fillStyle = '#16213e';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Draw grid
+                ctx.strokeStyle = '#1a1a2e';
+                ctx.lineWidth = 0.5;
+                for (let i = 0; i < tileCount; i++) {
+                    for (let j = 0; j < tileCount; j++) {
+                        ctx.strokeRect(i * gridSize, j * gridSize, gridSize, gridSize);
+                    }
+                }
+                // Draw snake with gradient and smoother appearance
+                for (let i = 0; i < snake.length; i++) {
+                    const gradient = ctx.createLinearGradient(
+                        snake[i].x * gridSize, 
+                        snake[i].y * gridSize, 
+                        snake[i].x * gridSize + gridSize, 
+                        snake[i].y * gridSize + gridSize
+                    );
+                    
+                    // Head is brighter
+                    if (i === 0) {
+                        gradient.addColorStop(0, '#4cc9f0');
+                        gradient.addColorStop(1, '#4895ef');
+                    } else {
+                        gradient.addColorStop(0, '#4361ee');
+                        gradient.addColorStop(1, '#3a0ca3');
+                    }
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.roundRect(
+                        snake[i].x * gridSize, 
+                        snake[i].y * gridSize, 
+                        gridSize - 1, 
+                        gridSize - 1, 
+                        [6]
+                    );
+                    ctx.fill();
+                    
+                    // Add realistic eyes to head
+                    if (i === 0) {
+                        // Eye sockets
+                        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                        ctx.beginPath();
+                        ctx.ellipse(
+                            snake[i].x * gridSize + gridSize / 3, 
+                            snake[i].y * gridSize + gridSize / 3, 
+                            3, 2, 0, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.ellipse(
+                            snake[i].x * gridSize + gridSize / 3 * 2, 
+                            snake[i].y * gridSize + gridSize / 3, 
+                            3, 2, 0, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                        
+                        // Eyes
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath();
+                        ctx.arc(
+                            snake[i].x * gridSize + gridSize / 3, 
+                            snake[i].y * gridSize + gridSize / 3, 
+                            2, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(
+                            snake[i].x * gridSize + gridSize / 3 * 2, 
+                            snake[i].y * gridSize + gridSize / 3, 
+                            2, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                        
+                        // Pupils (direction-aware)
+                        ctx.fillStyle = 'black';
+                        const pupilOffsetX = velocityX * 1.5;
+                        const pupilOffsetY = velocityY * 1.5;
+                        ctx.beginPath();
+                        ctx.arc(
+                            snake[i].x * gridSize + gridSize / 3 + pupilOffsetX, 
+                            snake[i].y * gridSize + gridSize / 3 + pupilOffsetY, 
+                            1, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(
+                            snake[i].x * gridSize + gridSize / 3 * 2 + pupilOffsetX, 
+                            snake[i].y * gridSize + gridSize / 3 + pupilOffsetY, 
+                            1, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                    }
+                }
+
+                // Draw realistic apple with stem and leaf
+                if (appleImg.complete) {
+                    ctx.drawImage(appleImg, foodX * gridSize, foodY * gridSize, gridSize, gridSize);
+                } else {
+                    // Fallback if image doesn't load
+                    ctx.fillStyle = '#f72585';
+                    ctx.beginPath();
+                    ctx.arc(
+                        foodX * gridSize + gridSize / 2, 
+                        foodY * gridSize + gridSize / 2, 
+                        gridSize / 2 - 2, 0, Math.PI * 2
+                    );
+                    ctx.fill();
+                    
+                    // Apple stem
+                    ctx.strokeStyle = '#5e3023';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(foodX * gridSize + gridSize / 2, foodY * gridSize + 2);
+                    ctx.lineTo(foodX * gridSize + gridSize / 2 - 3, foodY * gridSize - 3);
+                    ctx.stroke();
+                    
+                    // Apple leaf
+                    ctx.fillStyle = '#4ade80';
+                    ctx.beginPath();
+                    ctx.ellipse(
+                        foodX * gridSize + gridSize / 2 - 5, 
+                        foodY * gridSize - 4, 
+                        4, 2, Math.PI/4, 0, Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+}
+
+            function updateGame() {
+                if (gamePaused) return;
+
+                // Move snake
+                const head = {x: snake[0].x + velocityX, y: snake[0].y + velocityY};
+                snake.unshift(head);
+
+                // Check if snake ate food
+                if (head.x === foodX && head.y === foodY) {
+                    tailLength++;
+                    score += 10;
+                    scoreDisplay.textContent = score;
+                    placeFood();
+                }
+
+                // Remove tail segments if needed
+                while (snake.length > tailLength) {
+                    snake.pop();
+                }
+
+                // Check collisions
+                // Wall collision
+                if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                    gameOver();
+                    return;
+                }
+
+                // Self collision
+                for (let i = 1; i < snake.length; i++) {
+                    if (head.x === snake[i].x && head.y === snake[i].y) {
+                        gameOver();
+                        return;
+                    }
+                }
+
+                drawGame();
+            }
+
+            function gameOver() {
+                gameRunning = false;
+                clearInterval(gameLoop);
+                finalScoreDisplay.textContent = score;
+                gameOverScreen.classList.remove('hidden');
+            }
+            function startGame() {
+                if (gameRunning) return;
+                resetGame();
+                gameRunning = true;
+                gamePaused = false;
+                velocityX = 1; // Start moving right automatically
+                velocityY = 0;
+                updateGame(); // Start moving immediately
+                gameLoop = setInterval(updateGame, gameSpeed);
+            }
+function togglePause() {
+                if (!gameRunning) return;
+                gamePaused = !gamePaused;
+                pauseBtn.textContent = gamePaused ? 'Resume' : 'Pause';
+            }
+
+            // Event listeners
+            startBtn.addEventListener('click', startGame);
+            pauseBtn.addEventListener('click', togglePause);
+            restartBtn.addEventListener('click', startGame);
+
+            // Keyboard controls
+            document.addEventListener('keydown', (e) => {
+                // Prevent reversing direction
+                switch(e.key) {
+                    case 'ArrowUp':
+                        if (velocityY !== 1) {
+                            velocityX = 0;
+                            velocityY = -1;
+                        }
+                        break;
+                    case 'ArrowDown':
+                        if (velocityY !== -1) {
+                            velocityX = 0;
+                            velocityY = 1;
+                        }
+                        break;
+                    case 'ArrowLeft':
+                        if (velocityX !== 1) {
+                            velocityX = -1;
+                            velocityY = 0;
+                        }
+                        break;
+                    case 'ArrowRight':
+                        if (velocityX !== -1) {
+                            velocityX = 1;
+                            velocityY = 0;
+                        }
+                        break;
+                    case ' ':
+                        togglePause();
+                        break;
+                }
+            });
+
+            // Touch controls for mobile
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            canvas.addEventListener('touchstart', (e) => {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+                e.preventDefault();
+            }, false);
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (!touchStartX || !touchStartY) return;
+                
+                const touchEndX = e.touches[0].clientX;
+                const touchEndY = e.touches[0].clientY;
+                
+                const diffX = touchStartX - touchEndX;
+                const diffY = touchStartY - touchEndY;
+                
+                // Determine swipe direction
+                if (Math.abs(diffX) > Math.abs(diffY)) {
+                    // Horizontal swipe
+                    if (diffX > 0 && velocityX !== 1) {
+                        // Left swipe
+                        velocityX = -1;
+                        velocityY = 0;
+                    } else if (diffX < 0 && velocityX !== -1) {
+                        // Right swipe
+                        velocityX = 1;
+                        velocityY = 0;
+                    }
+                } else {
+                    // Vertical swipe
+                    if (diffY > 0 && velocityY !== 1) {
+                        // Up swipe
+                        velocityX = 0;
+                        velocityY = -1;
+                    } else if (diffY < 0 && velocityY !== -1) {
+                        // Down swipe
+                        velocityX = 0;
+                        velocityY = 1;
+                    }
+                }
+                
+                touchStartX = 0;
+                touchStartY = 0;
+                e.preventDefault();
+            }, false);
+
+            // Initial draw
+            placeFood();
+            drawGame();
+        });
+    </script>
+</body>
+</html>
